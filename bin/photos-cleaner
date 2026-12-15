@@ -41,6 +41,7 @@ begin
              if parent.each_filename.any? { |part| part.downcase.end_with?(".photoslibrary") }
                raise PhotosCleaner::Error, "Choose an output outside the Photos library"
              end
+
              PhotosCleaner::Encoder.new(input).encode(destination)
            in ["prepare" | "import" | "verify" => action, id]
              PhotosCleaner::Workflow.new(id.upcase).run(action)

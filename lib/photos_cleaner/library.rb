@@ -135,6 +135,7 @@ module PhotosCleaner
       if !date || rows.count { |row| row.fetch("taken") == date } != 1
         raise Error, "Ambiguous capture time"
       end
+
       {
         "position" => index + 1,
         "total" => rows.size,

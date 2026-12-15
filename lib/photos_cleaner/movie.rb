@@ -139,7 +139,7 @@ module PhotosCleaner
       count = sizes.uint(8)
       raise Error, "Missing chunks" if chunks.empty?
       raise Error, "Malformed chunk table" if chunks.size != offsets.uint(4)
-      raise Error, "Malformed sample table" if fixed.zero? && sizes.data.bytesize != 12 + count * 4
+      raise Error, "Malformed sample table" if fixed.zero? && sizes.data.bytesize != 12 + (count * 4)
 
       runs = samples_per_chunk(table.child("stsc"))
       index = 0
@@ -153,7 +153,7 @@ module PhotosCleaner
           length = if fixed.positive?
                      fixed * per_chunk
                    else
-                     sizes.data.byteslice(12 + index * 4, per_chunk * 4).unpack("N*").sum
+                     sizes.data.byteslice(12 + (index * 4), per_chunk * 4).unpack("N*").sum
                    end
           index += per_chunk
           copy_chunk(input, out, offset, length)

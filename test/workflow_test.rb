@@ -109,7 +109,8 @@ class WorkflowTest < Minitest::Test
     run_step("trash")
 
     assert_equal "complete", JSON.parse(@journal.read).fetch("phase")
-    assert_equal ["previous", COPY, "next"], @library.timeline.map { |row| row.fetch("id") }
+    remaining = @library.timeline.map { |row| row.fetch("id") }
+    assert_equal ["previous", COPY, "next"], remaining
     assert_equal ["album"], @library.memberships.fetch(SOURCE)
     assert_raises(PhotosCleaner::Error) { run_step("trash") }
     assert_equal [SOURCE], @library.removed

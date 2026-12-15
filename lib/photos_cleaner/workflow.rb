@@ -137,6 +137,7 @@ module PhotosCleaner
 
       if before["ZFPS"] != after["ZFPS"]
         raise Error, "Missing frame rate" if before["ZFPS"].nil? || after["ZFPS"].nil?
+
         difference = (before.fetch("ZFPS") - after.fetch("ZFPS")).abs
         raise Error, "Frame rate changed" if difference >= FPS_TOLERANCE
       end
@@ -157,6 +158,7 @@ module PhotosCleaner
       report = @job.fetch("report")
       raise Error, "No space saving" if copy.fetch("bytes") >= @job.fetch("source").fetch("bytes")
       raise Error, "Quality check failed" if report.fetch("vmaf") < Encoder::MIN_VMAF
+
       expected_slot!(replacement, excluding: removed ? nil : @id)
       save(removed ? COMPLETE : VERIFIED)
       if removed && @job["selection"]
