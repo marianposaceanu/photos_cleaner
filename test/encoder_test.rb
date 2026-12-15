@@ -30,6 +30,23 @@ class EncoderTest < Minitest::Test
     assert_includes error.message, "Expected CRF 18 or 20"
   end
 
+  def test_probe_flags_a_tiny_bitrate_without_writing_a_review_movie
+    Dir.mktmpdir do |dir|
+      source = File.join(dir, "solid.mov")
+      color = "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+      PhotosCleaner.run(
+        "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=3840x2160:r=60:d=1,#{color}",
+        "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", PhotosCleaner::Encoder::X265_SETTINGS,
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", source
+      )
+
+      report = PhotosCleaner::Encoder.new(source).estimate_size
+      assert_equal "low", report.fetch("priority")
+      assert_operator report.fetch("estimated_video_size_ratio"), :>=, 1.5
+      assert_equal ["solid.mov"], Dir.children(dir)
+    end
+  end
+
   def test_real_encoding_and_metadata
     Dir.mktmpdir do |dir|
       source = File.join(dir, "source clip.mov")
@@ -47,6 +64,7 @@ class EncoderTest < Minitest::Test
         "-movflags", "use_metadata_tags", source
       )
       encoder = PhotosCleaner::Encoder.new(source)
+      assert_equal "unknown", encoder.estimate_size.fetch("priority")
       refute encoder.x265_source?
       unchanged = assert_raises(PhotosCleaner::Error) { encoder.verify(source) }
       assert_includes unchanged.message, "Original #{File.size(source)} bytes, encoded copy #{File.size(source)} bytes."

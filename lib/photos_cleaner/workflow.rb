@@ -21,6 +21,13 @@ module PhotosCleaner
       @journal = @directory.join("job.json")
     end
 
+    def probe
+      original = @library.asset(@id)
+      @library.eligible!(original)
+      @photos.check_item!(original)
+      source_encoder(original).estimate_size
+    end
+
     def run(action)
       @directory.mkpath
       @directory.join("lock").open("a") do |lock|
@@ -86,13 +93,17 @@ module PhotosCleaner
         "details" => @library.details(original),
         "slot" => Timeline.slot(@library.timeline, @id)
       }
+      @job["report"] = source_encoder(original).encode(output)
+      save(PREPARED)
+    end
+
+    def source_encoder(original)
       source = @library.file(original)
       check_history!(source)
       encoder = Encoder.new(source, crf: @crf)
       raise Error, "This video was already encoded with x265" if encoder.x265_source?
 
-      @job["report"] = encoder.encode(output)
-      save(PREPARED)
+      encoder
     end
 
     def check_original!

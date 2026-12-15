@@ -44,6 +44,10 @@ module PhotosCleaner
       @track.dig("tags", "encoder").to_s.downcase.include?("x265")
     end
 
+    def estimate_size
+      SizeProbe.new(@source, @track).estimate
+    end
+
     def encode(output)
       output = Pathname(output).expand_path
       raise Error, "Destination exists" if output.exist? || output.symlink?

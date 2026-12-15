@@ -11,6 +11,7 @@ usage = <<~TEXT
   Usage
     photos-cleaner list
     photos-cleaner sync
+    photos-cleaner probe UUID
     photos-cleaner encode INPUT.mov OUTPUT.mov [--crf 18|20]
     photos-cleaner prepare UUID [--crf 18|20]
     photos-cleaner import UUID
@@ -43,6 +44,8 @@ begin
              exit
            in ["sync"]
              library.sync
+           in ["probe", id]
+             PhotosCleaner::Workflow.new(id.upcase).probe
            in ["encode", input, output, *options]
              destination = Pathname(output).expand_path
              parent = destination.dirname.realpath

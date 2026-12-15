@@ -198,8 +198,51 @@ bin/photos-cleaner sync
 will fail the stricter checks in `prepare`. Pick one UUID. Use that same
 **original UUID** for each step.
 
+### Estimate whether a full encode is worthwhile
+
 ```sh
 clip='replace-with-the-original-uuid'
+bin/photos-cleaner probe "$clip"
+```
+
+```text
+4K HEVC at 60 fps       Middle second       Three 512 x 512 crops
++----------------+                          +-----+-----+-----+
+|  [A]           |       60 frames          |  A  |  B  |  C  |
+|      [B]       |  --------------------->  +-----+-----+-----+
+|          [C]   |                                   |
++----------------+                          x265 medium CRF 20
+                                                     |
+                                       estimate full-frame bitrate
+                                                     |
+                                         divide by source bitrate
+```
+
+The optional probe reads the original and writes no movie or job record.
+It encodes three patches at their original resolution. The result estimates
+how large the video track might be relative to its current size.
+
+- **low** means the estimate is at least 1.5 times the source bitrate.
+  Try other videos first.
+- **normal** means a full encode may be worth trying. The probe does
+  not predict VMAF.
+- **unknown** means the sample is unsupported or incomplete. The probe
+  covers SDR HEVC at 3840 × 2160 or 2160 × 3840, exactly 60 fps, with
+  at least one second of footage and a known video bitrate.
+
+We chose the 1.5 threshold after examining the ten clips above. A cutoff
+of 1.0 would have rejected a successful clip with an estimate of 1.17.
+The probe took about 22 seconds for all ten and flagged five of the six
+that grew at CRF 20. Both successful clips stayed in consideration.
+A scene change or a patch of unusual detail can mislead the estimate.
+This small test used the same clips to choose and evaluate the threshold.
+
+### Prepare a review copy
+
+`prepare` runs independently of the probe result. It always checks the
+actual output size and checks quality for smaller files.
+
+```sh
 bin/photos-cleaner prepare "$clip"
 ```
 
