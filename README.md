@@ -1,0 +1,226 @@
+# Photos Cleaner
+
+Inspect one SDR video at a time, encode a smaller HEVC copy with FFmpeg,
+then verify its capture time, metadata and position in Apple Photos.
+Each operation is explicit. Running the command without arguments shows help.
+
+```text
+                         +--> video --> x265 (CRF 18) --+
+                         |                              |
+  original QuickTime ----+--> audio, timed metadata ----+--> review copy
+                         |                              |         |
+                         +--> dates, GPS, rotation -----+         v
+                                                        verify every frame
+                                                        and copied track
+                                                                  |
+                                                  smaller + VMAF >= 96?
+                                                     /            |
+                                                   no            yes
+                                                   /              |
+                                                stop       inspect locally
+                                                                  |
+                                                      import + check Photos
+                                                                  |
+                                                      explicit trash command
+                                                                  |
+                                                       Recently Deleted
+```
+
+The original stays in Photos during review and import. A failed check blocks
+the removal command. The tool never empties Recently Deleted. If iCloud
+Photos is enabled, changes in Photos can reach your other devices.
+
+## Setup
+
+Use macOS, Ruby 3.2 or newer, Bundler, and an FFmpeg build with `ffprobe`,
+`libx265` and `libvmaf`. Run these commands from the repository root.
+
+```sh
+bundle install
+ffmpeg -hide_banner -encoders 2>&1 | grep libx265
+ffmpeg -hide_banner -filters 2>&1 | grep libvmaf
+bin/photos-cleaner --help
+bundle exec rake test
+```
+
+The file encoder runs locally. Library operations expect the default
+`~/Pictures/Photos Library.photoslibrary` to be open in Photos with the
+original downloaded. The SQLite connections are read-only. Apple can
+change the private database schema between macOS releases.
+
+Photos automation needs permission for your terminal to control Photos.
+The trash step also uses System Events and requires Accessibility access.
+The selection check expects the English Photos interface.
+
+## Try a file first
+
+```sh
+bin/photos-cleaner encode input.mov review.mov
+```
+
+This command has no Photos side effects. It refuses to overwrite an existing
+output. Compare the original and the review file at full resolution, focusing
+on motion, hair, foliage, low light and fine text. Listen for audio drift.
+The reported VMAF is a mean, so even a good result can hide a bad frame.
+
+## Why these FFmpeg settings?
+
+| Setting | Reason |
+| --- | --- |
+| `libx265` and `hvc1` | Encode HEVC in a QuickTime video track. Existing HEVC input is re-encoded too. |
+| `-crf 18` | Let the bitrate vary with scene complexity. Lower CRF spends more bits on detail. |
+| `-preset medium` | A repeatable starting point for CPU encoding. The pilot did not compare presets. |
+| `-noautorotate` | Keep encoded dimensions and reuse the original display transform. |
+| `-fps_mode passthrough -enc_time_base demux` | Keep the source timing. Verify every presentation timestamp afterward. |
+| `-map 0:v:0 -an -map_metadata -1` | Produce a temporary video track. Ruby copies the original audio, metadata tracks and movie headers. |
+
+The initial pilot used CRF 18 as a conservative starting point. Four short
+clips went through the same quality checks. A larger library may behave differently.
+
+| Source | File size reduction | Mean VMAF |
+| --- | ---: | ---: |
+| H.264, 1080p | 45.2% | 99.18 |
+| H.264, 1080p | 73.1% | 96.18 |
+| HEVC, 1080p | 64.1% | 96.68 |
+| HEVC, 4K | 50.4% | 98.61 |
+
+A separate lossless encode produced identical decoded frames but grew from
+17 MB to 171 MB. CRF 18 is lossy. The **96** threshold is a project review
+criterion. It cannot guarantee that the video will look identical.
+
+### Checking the choice on one 4K clip
+
+```text
+Same 284 frames at 60 fps          File size                     VMAF
+Original   ##############################   31.56 MB              -
+CRF 16     #####################            22.09 MB            99.23
+CRF 18     ###############                  15.66 MB            98.61
+CRF 20     ###########                      11.19 MB            97.56
+```
+
+After the pilot we reran the Ruby encoder on the same SDR clip, varying
+only CRF. Moving from 16 to 18 saved another 6.43 MB at a cost of 0.62
+VMAF points. Moving from 18 to 20 saved another 4.47 MB at a cost of 1.05
+points. All three passed. We kept 18 because it halved the original size
+while retaining a higher score than 20. This comparison covers one scene.
+
+The original pilot used a prototype to import and verify one replacement
+in Photos. The Ruby port reproduced the score on the same source. The
+automated tests exercise real FFmpeg and simulate Photos mutations so
+they can run without changing a personal library.
+
+### What the checks measure
+
+```text
+ original frames -------------------------> reference ----+
+                                                          |
+ HEVC copy -------------------------------> distorted ----+--> VMAF
+       |                                                       |
+       +-- timestamps, count, color, orientation               v
+       +-- audio and timed track hashes                mean over all frames
+       +-- embedded dates, GPS and tags
+```
+
+1. **Screen the source.** Accept a single H.264 or HEVC video stream in
+   8-bit YUV 4:2:0 with explicit BT.709 color tags. Unknown color, HDR
+   signals and Dolby Vision metadata stop the operation.
+2. **Preserve metadata.** Direct FFmpeg remuxing changed Apple `mebx` track
+   descriptions during testing. The MOV writer retains the original movie
+   metadata and non-video samples, replaces the video sample table, adjusts
+   decoder delay and rebuilds the chunk offsets.
+3. **Compare the files.** Check all file tags, stream timing, display matrix,
+   frame count, dimensions, color and SHA-256 of every non-video stream.
+   Decode video and audio with FFmpeg configured to stop on errors.
+4. **Compare the pictures.** Check every video presentation timestamp, align
+   both decoded streams to a common time base, then run FFmpeg's `libvmaf`
+   filter at source resolution with its default model. Require a score for
+   each source frame, a mean of at least 96 and a smaller file.
+5. **Compare the import.** Require the actual file inside Photos to match
+   the verified output's SHA-256. Check the original filename, capture date,
+   time zone, GPS, camera attributes, duration, frame rate, orientation and
+   regular album memberships.
+
+See [x265 rate control](https://x265.readthedocs.io/en/stable/cli.html#quality-rate-control-and-rate-distortion-options),
+[x265 presets](https://x265.readthedocs.io/en/stable/presets.html) and the
+[FFmpeg libvmaf filter](https://ffmpeg.org/ffmpeg-filters.html#libvmaf).
+The diagrams follow examples in [ASCII Diagrams](https://asciidiagrams.github.io/).
+
+## Work with one Photos video
+
+```sh
+bin/photos-cleaner list
+bin/photos-cleaner sync
+```
+
+`list` shows visible videos in descending size order. It includes videos that
+will fail the stricter checks in `prepare`. Pick one UUID. Use that same
+**original UUID** for each step.
+
+```sh
+clip='replace-with-the-original-uuid'
+bin/photos-cleaner prepare "$clip"
+```
+
+Review the local MOV at the printed path. Only proceed if it looks and sounds
+right. Import adds one new Photos item, restores its regular albums, and
+runs the verification. You can run verification again independently.
+
+```sh
+bin/photos-cleaner import "$clip"
+bin/photos-cleaner verify "$clip"
+```
+
+### How Library position is checked
+
+```text
+ capture order       position 41    position 42    position 43    position 44
+
+ before                  A            source           B
+ after import            A            source          copy           B
+ simulated removal       A             copy            B
+ after removal           A             copy            B
+```
+
+The check uses all visible photos and videos in capture-date order. It
+compares the position, total count and both neighboring IDs, first ignoring
+the new item, then ignoring the original. It repeats the check after removal.
+A tied timestamp with a third item or a changed neighbor stops the workflow.
+Photos assigns a new ID and import date. Recently Added and manual album
+order can change. Recognition and other derived data may be regenerated.
+
+### Move the original to Recently Deleted
+
+This step changes the library. Keep Photos in front and avoid interacting
+with it while the command runs. It checks the original and replacement again,
+opens a temporary album containing just the original, checks the selected
+ID, and sends Command-Delete. Review any macOS prompt before accepting.
+
+```sh
+bin/photos-cleaner trash "$clip" --move-original-to-recently-deleted
+bin/photos-cleaner sync
+```
+
+The check and the UI action are separate. Changing the selection in between
+can affect the wrong item. The script waits up to 30 seconds for the deletion
+to appear locally. The sync command reports local iCloud queue counts and
+last sync time. A local verification does not guarantee iCloud completion.
+
+## Limits and recovery
+
+- Start with ordinary, unedited SDR MOV files. The Library workflow skips
+  favorites, hidden items, detected faces or people, custom captions,
+  keywords, titles, accessibility descriptions, files named with
+  `compress` and known replacements in local job records.
+- The writer handles a single media payload, 32-bit chunk offsets, and a
+  simple video edit list. Fragmented files, large extended boxes and
+  complex edits can fail. The encoder never modifies the source file.
+- Review files and private job records live under
+  `~/Library/Application Support/photos_cleaner/<UUID>/`. Keep the job
+  records private. Remove a review MOV when you no longer need it.
+- Photos and the local job record cannot commit together. If import is
+  interrupted, inspect Photos for the new copy before retrying. An
+  `importing` job blocks another import. A failed verification can leave
+  both items in Photos. Check the reported mismatch and rerun `verify`.
+- After an interrupted trash step, check Recently Deleted and the temporary
+  album before running `verify`. If a final check fails, recover the original
+  in Photos while it remains available. No permanent deletion is scripted.
