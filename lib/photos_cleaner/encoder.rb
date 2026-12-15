@@ -40,6 +40,10 @@ module PhotosCleaner
       raise Error, "Expected an 8-bit BT.709 SDR clip" unless self.class.sdr?(@track)
     end
 
+    def x265_source?
+      @track.dig("tags", "encoder").to_s.downcase.include?("x265")
+    end
+
     def encode(output)
       output = Pathname(output).expand_path
       raise Error, "Destination exists" if output.exist? || output.symlink?

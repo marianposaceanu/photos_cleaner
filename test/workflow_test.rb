@@ -116,6 +116,18 @@ class WorkflowTest < Minitest::Test
     assert_equal [SOURCE], @library.removed
   end
 
+  def test_reimport_with_a_new_id_still_matches_a_previous_output
+    @root.join(SOURCE).write("copy")
+    previous = @storage.join(COPY)
+    previous.mkpath
+    @journal.rename(previous.join("job.json"))
+    @library.timeline.delete(@library.asset(COPY))
+
+    error = assert_raises(PhotosCleaner::Error) { run_step("prepare") }
+    assert_equal "This file matches a previous encode", error.message
+    refute @journal.exist?
+  end
+
   def test_capture_time_change_stops_removal
     @library.asset(COPY)["taken"] = 4
     assert_raises(PhotosCleaner::Error) { run_step("trash") }

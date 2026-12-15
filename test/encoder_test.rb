@@ -47,6 +47,7 @@ class EncoderTest < Minitest::Test
         "-movflags", "use_metadata_tags", source
       )
       encoder = PhotosCleaner::Encoder.new(source)
+      refute encoder.x265_source?
       unchanged = assert_raises(PhotosCleaner::Error) { encoder.verify(source) }
       assert_includes unchanged.message, "Original #{File.size(source)} bytes, encoded copy #{File.size(source)} bytes."
 
@@ -55,6 +56,7 @@ class EncoderTest < Minitest::Test
       assert_equal 45, report.fetch("frames")
       assert_operator report.fetch("vmaf"), :>=, 96
       assert_operator File.size(output), :<, File.size(source)
+      assert PhotosCleaner::Encoder.new(output).x265_source?
       info = PhotosCleaner::Encoder.probe(output)
       assert_equal "hevc", PhotosCleaner::Encoder.video(info).fetch("codec_name")
       assert_equal "+01.0000+002.0000/", info.dig("format", "tags", "com.apple.quicktime.location.ISO6709")

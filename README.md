@@ -246,7 +246,10 @@ last sync time. A local verification does not guarantee iCloud completion.
 - Start with ordinary, unedited SDR MOV files. The Library workflow skips
   favorites, hidden items, detected faces or people, custom captions,
   keywords, titles, accessibility descriptions, files named with
-  `compress` and known replacements in local job records.
+  `compress` and videos tagged with the x265 encoder. It compares both
+  Photos IDs and file hashes with local job records. A re-import can
+  change an ID while preserving the bytes. Missing records or stripped
+  tags can still hide a previous encode.
 - The writer handles a single media payload, 32-bit chunk offsets, and a
   simple video edit list. Fragmented files, large extended boxes and
   complex edits can fail. The encoder never modifies the source file.

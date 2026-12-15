@@ -60,17 +60,22 @@ module PhotosCleaner
       @directory.join(name)
     end
 
-    def previous_replacement?
-      @storage.glob("*/job.json").any? do |path|
+    def check_history!(source)
+      digest = nil
+      @storage.glob("*/job.json").each do |path|
         job = JSON.parse(path.read)
-        job["replacement"] == @id
+        raise Error, "This video is already a replacement" if job["replacement"] == @id
+
+        previous = job.dig("report", "output_sha256")
+        next unless previous
+
+        digest ||= PhotosCleaner.sha(source)
+        raise Error, "This file matches a previous encode" if previous == digest
       end
     end
 
     def prepare
       raise Error, "A job already exists for this UUID" unless @job.empty?
-
-      raise Error, "This video is already a replacement" if previous_replacement?
 
       original = @library.asset(@id)
       @library.eligible!(original)
@@ -82,7 +87,10 @@ module PhotosCleaner
         "slot" => Timeline.slot(@library.timeline, @id)
       }
       source = @library.file(original)
+      check_history!(source)
       encoder = Encoder.new(source, crf: @crf)
+      raise Error, "This video was already encoded with x265" if encoder.x265_source?
+
       @job["report"] = encoder.encode(output)
       save(PREPARED)
     end
