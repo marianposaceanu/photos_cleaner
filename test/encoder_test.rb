@@ -1,0 +1,42 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+
+class EncoderTest < Minitest::Test
+  def test_only_explicit_sdr_can_pass
+    track = { "codec_name" => "h264", "pix_fmt" => "yuv420p", "color_transfer" => "bt709",
+              "color_space" => "bt709", "color_primaries" => "bt709" }
+    assert PhotosCleaner::Encoder.sdr?(track)
+    [nil, "arib-std-b67", "smpte2084"].each do |transfer|
+      refute PhotosCleaner::Encoder.sdr?(track.merge("color_transfer" => transfer))
+    end
+    refute PhotosCleaner::Encoder.sdr?(track.merge("pix_fmt" => "yuv420p10le"))
+    refute PhotosCleaner::Encoder.sdr?(track.merge("side_data_list" => [{ "side_data_type" => "DOVI configuration record" }]))
+  end
+
+  def test_malformed_child_cannot_escape_parent
+    box = PhotosCleaner::Movie::Box.new("moov", [999, "trak"].pack("Na4"))
+    assert_raises(PhotosCleaner::Error) { box.children }
+  end
+
+  def test_real_encoding_and_metadata
+    Dir.mktmpdir do |dir|
+      source = File.join(dir, "source clip.mov")
+      output = File.join(dir, "result.mov")
+      PhotosCleaner.run("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
+                        "-f", "lavfi", "-i", "sine=frequency=440", "-t", "1.5", "-c:v", "libx264",
+                        "-pix_fmt", "yuv420p", "-crf", "8", "-bf", "0", "-color_range", "tv", "-colorspace", "bt709",
+                        "-color_primaries", "bt709", "-color_trc", "bt709", "-video_track_timescale", "600",
+                        "-movie_timescale", "600", "-c:a", "aac", "-metadata", "creation_time=2020-06-02T10:00:00Z",
+                        "-metadata", "com.apple.quicktime.location.ISO6709=+01.0000+002.0000/",
+                        "-movflags", "use_metadata_tags", source)
+      encoder = PhotosCleaner::Encoder.new(source)
+      report = encoder.encode(output)
+      assert_equal 45, report.fetch("frames")
+      assert_operator report.fetch("vmaf"), :>=, 96
+      assert_operator File.size(output), :<, File.size(source)
+      assert_equal "hevc", PhotosCleaner::Encoder.video(PhotosCleaner::Encoder.probe(output)).fetch("codec_name")
+      assert_raises(PhotosCleaner::Error) { encoder.encode(output) }
+    end
+  end
+end
