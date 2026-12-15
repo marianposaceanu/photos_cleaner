@@ -137,8 +137,27 @@ VMAF points. Moving from 18 to 20 saved another 4.47 MB at a cost of 1.05
 points. All three passed. We kept 18 because it halved the original size
 while retaining a higher score than 20. This comparison covers one scene.
 
-The original pilot used a prototype to import and verify one replacement
-in Photos. The Ruby port reproduced the score on the same source. The
+### How often did compression help?
+
+```text
+10 more 4K HEVC clips
+  |
+  +-- CRF 18 --> 1 smaller, passed quality checks
+  |
+  +-- 9 grew or stayed the same, retry from source at CRF 20
+                |
+                +-- 6 grew
+                +-- 2 smaller, mean VMAF 89.53 and 94.48
+                +-- 1 smaller, passed quality checks
+```
+
+The two accepted copies scored 99.49 and 99.88. Together they saved
+11.69 MB across a 316.81 MB batch (3.69%). The other eight originals
+stayed in place. The pilot's 50.4% saving was specific to that scene.
+
+The Ruby workflow imported both copies into Photos. After moving the
+two originals to Recently Deleted, we compared the full Library order
+with the starting sequence. Only the two video IDs had changed. The
 automated tests exercise real FFmpeg and simulate Photos mutations so
 they can run without changing a personal library.
 
