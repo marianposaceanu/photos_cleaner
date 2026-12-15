@@ -24,3 +24,6 @@ end
 
 require_relative "photos_cleaner/movie"
 require_relative "photos_cleaner/encoder"
+require_relative "photos_cleaner/library"
+require_relative "photos_cleaner/photos"
+require_relative "photos_cleaner/workflow"

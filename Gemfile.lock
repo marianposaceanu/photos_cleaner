@@ -5,19 +5,25 @@ GEM
       prism (~> 1.5)
     prism (1.8.2)
     rake (13.3.1)
+    sqlite3 (2.10.2-arm64-darwin)
+    sqlite3 (2.10.2-x86_64-darwin)
 
 PLATFORMS
+  arm64-darwin
   arm64-darwin-27
-  ruby
+  x86_64-darwin
 
 DEPENDENCIES
   minitest (~> 6.0)
   rake (~> 13.0)
+  sqlite3 (~> 2.0)
 
 CHECKSUMS
-  minitest (6.0.0)
-  prism (1.8.2)
-  rake (13.3.1)
+  minitest (6.0.0) sha256=4ca597fc1d735ea18d2b4b98c5fb1d5a6da4a6f35ddf32bd5fa3eded33a453be
+  prism (1.8.2) sha256=de088096c9a0e1f298edf2b2a84740ed54d56b5d60b88536f40831599d1116ef
+  rake (13.3.1) sha256=8c9e89d09f66a26a01264e7e3480ec0607f0c497a861ef16063604b1b08eb19c
+  sqlite3 (2.10.2-arm64-darwin) sha256=5b0d235ea037e6dcd1b8387a19d73be571917db9f93044d35741cf933a21a37d
+  sqlite3 (2.10.2-x86_64-darwin) sha256=fd2c67b49d313031af112e172c83ab321681a2b4996bf882eefac50be7bea08f
 
 RUBY VERSION
   ruby 4.0.9

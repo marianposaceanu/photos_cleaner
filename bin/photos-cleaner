@@ -1,0 +1,55 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+ENV["BUNDLE_GEMFILE"] = File.expand_path("../Gemfile", __dir__)
+require "bundler/setup"
+require_relative "../lib/photos_cleaner"
+
+File.umask(0o077)
+
+usage = <<~TEXT
+  Usage
+    photos-cleaner list
+    photos-cleaner sync
+    photos-cleaner encode INPUT.mov OUTPUT.mov
+    photos-cleaner prepare UUID
+    photos-cleaner import UUID
+    photos-cleaner verify UUID
+    photos-cleaner trash UUID --move-original-to-recently-deleted
+TEXT
+
+begin
+  library = PhotosCleaner::Library.new
+  result = case ARGV
+           in [] | ["help" | "--help" | "-h"]
+             puts usage
+             exit
+           in ["list"]
+             puts "UUID                                  MB     Dimensions    Filename"
+             library.videos.each do |clip|
+               printf(
+                 "%s  %6.1f  %4dx%-4d     %s\n",
+                 clip["id"], clip["bytes"] / 1e6, clip["width"], clip["height"], clip["filename"]
+               )
+             end
+             exit
+           in ["sync"]
+             library.sync
+           in ["encode", input, output]
+             destination = Pathname(output).expand_path
+             parent = destination.dirname.realpath
+             if parent.each_filename.any? { |part| part.downcase.end_with?(".photoslibrary") }
+               raise PhotosCleaner::Error, "Choose an output outside the Photos library"
+             end
+             PhotosCleaner::Encoder.new(input).encode(destination)
+           in ["prepare" | "import" | "verify" => action, id]
+             PhotosCleaner::Workflow.new(id.upcase).run(action)
+           in ["trash", id, "--move-original-to-recently-deleted"]
+             PhotosCleaner::Workflow.new(id.upcase).run("trash")
+           else
+             abort usage
+           end
+  puts JSON.pretty_generate(result)
+rescue PhotosCleaner::Error, KeyError, JSON::ParserError, SystemCallError => e
+  abort "Stopped. #{e.message}"
+end
