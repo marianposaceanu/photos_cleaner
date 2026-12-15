@@ -149,7 +149,10 @@ module PhotosCleaner
 
     def check_metadata!(copy)
       expected = @job.fetch("source").except(*INTERNAL)
-      raise Error, "Photos metadata changed" if copy.except(*INTERNAL) != expected
+      actual = copy.except(*INTERNAL)
+      fields = expected.keys | actual.keys
+      changed = fields.reject { |key| expected.slice(key) == actual.slice(key) }
+      raise Error, "Photos metadata changed (#{changed.join(', ')})" if changed.any?
 
       before = @job.fetch("details")
       after = @library.details(copy)

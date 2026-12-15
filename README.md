@@ -322,6 +322,13 @@ last sync time. A local verification does not guarantee iCloud completion.
   interrupted, inspect Photos for the new copy before retrying. An
   `importing` job blocks another import. A failed verification can leave
   both items in Photos. Check the reported mismatch and rerun `verify`.
+- If verification reports `Photos metadata changed (zone)`, Photos may
+  have assigned a fixed UTC offset in place of the original named zone.
+  Select only the imported copy. In **Image → Adjust Date and Time**,
+  check the nearest city, time zone and capture time against the original.
+  In our test, confirming the correct city with **Adjust** restored the
+  named zone while keeping the time unchanged. Run `verify` again with
+  the original UUID. Keep the original if verification still fails.
 - After an interrupted trash step, check Recently Deleted and the temporary
   album before running `verify`. If a final check fails, recover the original
   in Photos while it remains available. No permanent deletion is scripted.

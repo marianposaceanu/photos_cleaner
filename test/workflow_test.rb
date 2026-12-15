@@ -134,6 +134,18 @@ class WorkflowTest < Minitest::Test
     assert_empty @library.removed
   end
 
+  def test_fixed_offset_cannot_replace_a_named_time_zone
+    job = JSON.parse(@journal.read)
+    job["source"]["zone"] = "Europe/London"
+    @journal.write(JSON.generate(job))
+    @library.asset(SOURCE)["zone"] = "Europe/London"
+    @library.asset(COPY)["zone"] = "GMT+0000"
+
+    error = assert_raises(PhotosCleaner::Error) { run_step("trash") }
+    assert_equal "Photos metadata changed (zone)", error.message
+    assert_empty @library.removed
+  end
+
   def test_a_missing_album_stops_removal
     @library.memberships.fetch(COPY).clear
     assert_raises(PhotosCleaner::Error) { run_step("trash") }
