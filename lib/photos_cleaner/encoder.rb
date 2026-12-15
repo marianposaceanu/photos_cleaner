@@ -3,12 +3,15 @@
 module PhotosCleaner
   class Encoder
     MIN_VMAF = 96.0
+    HDR_METADATA = /dovi|dolby|hdr|mastering|light\slevel/i
+    X265_SETTINGS = "log-level=error:pools=6:frame-threads=3"
     VIDEO_PROPERTIES = %w[width height pix_fmt color_range color_space color_transfer
                           color_primaries avg_frame_rate r_frame_rate side_data_list].freeze
     TIMING = %w[codec_type time_base start_pts duration_ts nb_frames].freeze
 
     def self.probe(path)
-      JSON.parse(PhotosCleaner.run("ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", path))
+      output = PhotosCleaner.run("ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", path)
+      JSON.parse(output)
     end
 
     def self.video(info)
@@ -19,10 +22,11 @@ module PhotosCleaner
     end
 
     def self.sdr?(track)
-      %w[hevc h264].include?(track["codec_name"]) &&
-        track["pix_fmt"] == "yuv420p" &&
-        %w[color_primaries color_transfer color_space].all? { |key| track[key] == "bt709" } &&
-        Array(track["side_data_list"]).none? { |s| s["side_data_type"].match?(/dovi|dolby|hdr|mastering|light level/i) }
+      return false unless %w[hevc h264].include?(track["codec_name"])
+      return false if track["pix_fmt"] != "yuv420p"
+      return false if %w[color_primaries color_transfer color_space].any? { |key| track[key] != "bt709" }
+
+      Array(track["side_data_list"]).none? { |entry| HDR_METADATA.match?(entry["side_data_type"]) }
     end
 
     def initialize(source)
@@ -40,12 +44,15 @@ module PhotosCleaner
       Dir.mktmpdir("encode-", output.dirname) do |dir|
         video = File.join(dir, "video.mov")
         candidate = File.join(dir, "candidate.mov")
-        ffmpeg("-noautorotate", "-i", @source, "-map", "0:v:0", "-map_metadata", "-1",
-               "-an", "-c:v", "libx265", "-preset", "medium", "-crf", "18",
-               "-x265-params", "log-level=error:pools=6:frame-threads=3",
-               "-fps_mode", "passthrough", "-enc_time_base", "demux",
-               "-movie_timescale", movie.timescale, "-video_track_timescale", video_timescale,
-               "-tag:v", "hvc1", video)
+        ffmpeg(
+          "-noautorotate", "-i", @source,
+          "-map", "0:v:0", "-map_metadata", "-1", "-an",
+          "-c:v", "libx265", "-preset", "medium", "-crf", "18",
+          "-x265-params", X265_SETTINGS,
+          "-fps_mode", "passthrough", "-enc_time_base", "demux",
+          "-movie_timescale", movie.timescale, "-video_track_timescale", video_timescale,
+          "-tag:v", "hvc1", video
+        )
         movie.write_with_video(Movie.new(video), candidate)
         report = verify(candidate)
         File.utime(@source.atime, @source.mtime, candidate)
@@ -61,15 +68,21 @@ module PhotosCleaner
       info = self.class.probe(output)
       check_streams(info, output)
       source_pts = timestamps(@source)
-      unless source_pts.size == Integer(@track.fetch("nb_frames")) && source_pts == timestamps(output)
-        raise Error, "Frame timestamps changed"
-      end
+      raise Error, "Incomplete frame count" if source_pts.size != Integer(@track.fetch("nb_frames"))
+      raise Error, "Frame timestamps changed" if source_pts != timestamps(output)
+
       ffmpeg("-xerror", "-noautorotate", "-i", output, "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-")
       score = vmaf(output, source_pts.size)
       raise Error, "VMAF #{score} below #{MIN_VMAF}" unless score.between?(MIN_VMAF, 100.0)
 
-      { "original_bytes" => @source.size, "output_bytes" => output.size, "frames" => source_pts.size,
-        "vmaf" => score, "source_sha256" => PhotosCleaner.sha(@source), "output_sha256" => PhotosCleaner.sha(output) }
+      {
+        "original_bytes" => @source.size,
+        "output_bytes" => output.size,
+        "frames" => source_pts.size,
+        "vmaf" => score,
+        "source_sha256" => PhotosCleaner.sha(@source),
+        "output_sha256" => PhotosCleaner.sha(output)
+      }
     end
 
     private
@@ -80,7 +93,8 @@ module PhotosCleaner
 
     def video_timescale
       numerator, denominator = @track.fetch("time_base").split("/").map(&:to_i)
-      raise Error, "Unsupported video time base" unless numerator == 1 && denominator.positive?
+      raise Error, "Unsupported video time base" if numerator != 1
+      raise Error, "Invalid time base denominator" unless denominator.positive?
 
       denominator
     end
@@ -104,12 +118,13 @@ module PhotosCleaner
         if before["codec_type"] == "video"
           keys += VIDEO_PROPERTIES
           raise Error, "Expected HEVC" unless after["codec_tag_string"] == "hvc1"
-          unless before.dig("tags", "creation_time") == after.dig("tags", "creation_time")
+          if before.dig("tags", "creation_time") != after.dig("tags", "creation_time")
             raise Error, "Track creation date changed"
           end
         else
           keys += %w[codec_tag_string tags extradata_size]
-          raise Error, "Track #{index} changed" unless stream_hash(@source, index) == stream_hash(output, index)
+          expected_digest = stream_hash(@source, index)
+          raise Error, "Track #{index} changed" if stream_hash(output, index) != expected_digest
         end
         differences = keys.reject { |key| before[key] == after[key] }
         raise Error, "Track #{index} changed #{differences.join(', ')}" unless differences.empty?
@@ -122,7 +137,8 @@ module PhotosCleaner
                  "[x][y]libvmaf=n_threads=4:log_fmt=json:log_path=score.json"
         ffmpeg("-noautorotate", "-i", output, "-noautorotate", "-i", @source,
                "-filter_complex", filter, "-an", "-f", "null", "-", chdir: dir)
-        report = JSON.parse(File.read(File.join(dir, "score.json")))
+        metrics = File.read(File.join(dir, "score.json"))
+        report = JSON.parse(metrics)
         raise Error, "Incomplete VMAF comparison" unless report.fetch("frames").size == frames
 
         report.fetch("pooled_metrics").fetch("vmaf").fetch("mean")

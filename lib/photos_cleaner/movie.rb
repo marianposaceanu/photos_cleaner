@@ -65,9 +65,9 @@ module PhotosCleaner
       File.open(path, "rb") do |io|
         until io.eof?
           size, type = io.read(8).unpack("Na4")
-          unless size && size >= 8 && size - 8 <= io.size - io.pos
-            raise Error, "Unsupported or truncated top-level box"
-          end
+          raise Error, "Incomplete box header" unless size
+          raise Error, "Unsupported box size" if size < 8
+          raise Error, "Truncated top-level box" if size - 8 > io.size - io.pos
 
           case type
           when "mdat"
@@ -90,7 +90,9 @@ module PhotosCleaner
           end
         end
       end
-      raise Error, "Missing movie headers or payload" unless moov && @payload && !header.empty?
+      raise Error, "Missing movie header" unless moov
+      raise Error, "Missing file header" if header.empty?
+      raise Error, "Missing media payload" unless @payload
       raise Error, "Unsupported movie timing" unless moov.child("mvhd").data.getbyte(0).zero?
     end
 
@@ -100,7 +102,8 @@ module PhotosCleaner
 
     def write_with_video(encoded, destination)
       replacements = encoded.moov.children.select { |part| video?(part) }
-      raise Error, "Expected a single video track" unless replacements.one? && timescale == encoded.timescale
+      raise Error, "Expected a single video track" unless replacements.one?
+      raise Error, "Movie timescale changed" if timescale != encoded.timescale
       raise Error, "Expected one original video" unless moov.children.count { |part| video?(part) } == 1
 
       File.open(destination, "wbx", 0o600) do |out|
@@ -134,25 +137,18 @@ module PhotosCleaner
       sizes = table.child("stsz")
       fixed = sizes.uint(4)
       count = sizes.uint(8)
-      raise Error, "Malformed chunk table" unless chunks.size == offsets.uint(4) && chunks.any?
+      raise Error, "Missing chunks" if chunks.empty?
+      raise Error, "Malformed chunk table" if chunks.size != offsets.uint(4)
       raise Error, "Malformed sample table" if fixed.zero? && sizes.data.bytesize != 12 + count * 4
 
-      schedule = table.child("stsc")
-      entries = schedule.data.byteslice(8..).unpack("N*").each_slice(3).to_a
-      raise Error, "Invalid sample schedule" unless entries.length == schedule.uint(4)
-
-      runs = entries.to_h do |number, samples, description|
-        raise Error, "Unsupported sample run" unless description == 1 && samples.positive?
-
-        [number, samples]
-      end
-
+      runs = samples_per_chunk(table.child("stsc"))
       index = 0
       per_chunk = nil
       positions = File.open(path, "rb") do |input|
         chunks.map.with_index(1) do |offset, number|
           per_chunk = runs.fetch(number, per_chunk)
-          raise Error, "Invalid sample count" unless per_chunk && index + per_chunk <= count
+          raise Error, "Missing first chunk" unless per_chunk
+          raise Error, "Invalid sample count" if index + per_chunk > count
 
           length = if fixed.positive?
                      fixed * per_chunk
@@ -160,13 +156,7 @@ module PhotosCleaner
                      sizes.data.byteslice(12 + index * 4, per_chunk * 4).unpack("N*").sum
                    end
           index += per_chunk
-          unless @payload.cover?(offset) && offset + length <= @payload.end
-            raise Error, "Chunk outside media payload"
-          end
-          position = out.pos
-          raise Error, "Short sample read" unless IO.copy_stream(input, out, length, offset) == length
-
-          position
+          copy_chunk(input, out, offset, length)
         end
       end
       raise Error, "Lost samples" unless index == count
@@ -176,6 +166,29 @@ module PhotosCleaner
     end
 
     private
+
+    def samples_per_chunk(schedule)
+      payload = schedule.data.byteslice(8..)
+      raise Error, "Invalid sample schedule" if payload.bytesize != schedule.uint(4) * 12
+
+      payload.unpack("N*").each_slice(3).to_h do |number, samples, description|
+        raise Error, "Unexpected sample description" if description != 1
+        raise Error, "Empty sample run" if samples.zero?
+
+        [number, samples]
+      end
+    end
+
+    def copy_chunk(input, output, offset, length)
+      raise Error, "Invalid chunk position" unless @payload.cover?(offset)
+      raise Error, "Chunk exceeds payload" if offset + length > @payload.end
+
+      position = output.pos
+      copied = IO.copy_stream(input, output, length, offset)
+      raise Error, "Short sample read" if copied != length
+
+      position
+    end
 
     def video?(track)
       track.type == "trak" && track.child("mdia", "hdlr").data.byteslice(8, 4) == "vide"
@@ -193,12 +206,15 @@ module PhotosCleaner
 
       old, fresh = [original, encoded].map do |track|
         edit = track.child("edts", "elst")
-        unless edit.data.bytesize == 20 && edit.uint(0).zero? && edit.uint(4) == 1 && edit.uint(16) == 65_536
-          raise Error, "Unsupported edit list"
-        end
+        raise Error, "Unsupported edit list size" if edit.data.bytesize != 20
+        raise Error, "Unsupported edit version" unless edit.uint(0).zero?
+        raise Error, "Multiple edits" if edit.uint(4) != 1
+        raise Error, "Unsupported playback rate" if edit.uint(16) != 65_536
+
         edit
       end
-      raise Error, "Trimmed video or changed duration" unless old.uint(12).zero? && old.uint(8) == fresh.uint(8)
+      raise Error, "Trimmed video" unless old.uint(12).zero?
+      raise Error, "Changed duration" if old.uint(8) != fresh.uint(8)
 
       original.replace("edts", "elst", with: fresh)
     end
