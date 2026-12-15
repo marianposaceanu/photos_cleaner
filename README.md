@@ -5,7 +5,7 @@ then verify its capture time, metadata and position in Apple Photos.
 Each operation is explicit. Running the command without arguments shows help.
 
 ```text
-                         +--> video --> x265 (CRF 18) --+
+                         +--> video -> x265 (CRF 18/20)-+
                          |                              |
   original QuickTime ----+--> audio, timed metadata ----+--> review copy
                          |                              |         |
@@ -183,6 +183,19 @@ will fail the stricter checks in `prepare`. Pick one UUID. Use that same
 clip='replace-with-the-original-uuid'
 bin/photos-cleaner prepare "$clip"
 ```
+
+The default is CRF 18. If you see `No space saving`, check whether this
+video has already been processed. For a camera original you can retry
+at CRF 20. Both commands below use the original as input. Choose the one
+that matches your workflow.
+
+```sh
+bin/photos-cleaner prepare "$clip" --crf 20
+bin/photos-cleaner encode input.mov review.mov --crf 20
+```
+
+CRF 20 can lose more detail. The same size, metadata and mean VMAF checks
+apply at both settings. The report records which CRF was used.
 
 Review the local MOV at the printed path. Only proceed if it looks and sounds
 right. Import adds one new Photos item, restores its regular albums, and

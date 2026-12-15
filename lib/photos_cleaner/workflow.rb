@@ -9,10 +9,11 @@ module PhotosCleaner
     COMPLETE = "complete"
     FPS_TOLERANCE = 0.00001
 
-    def initialize(id, library: Library.new, photos: Photos.new, storage: STORAGE)
+    def initialize(id, library: Library.new, photos: Photos.new, storage: STORAGE, crf: Encoder::DEFAULT_CRF)
       raise Error, "Specify a single video UUID" unless Library::UUID.match?(id)
 
       @id = id
+      @crf = crf
       @library = library
       @photos = photos
       @storage = Pathname(storage)
@@ -81,7 +82,7 @@ module PhotosCleaner
         "slot" => Timeline.slot(@library.timeline, @id)
       }
       source = @library.file(original)
-      encoder = Encoder.new(source)
+      encoder = Encoder.new(source, crf: @crf)
       @job["report"] = encoder.encode(output)
       save(PREPARED)
     end

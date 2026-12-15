@@ -2,6 +2,7 @@
 
 module PhotosCleaner
   class Encoder
+    DEFAULT_CRF = 18
     MIN_VMAF = 96.0
     HDR_METADATA = /dovi|dolby|hdr|mastering|light\slevel/i
     X265_SETTINGS = "log-level=error:pools=6:frame-threads=3"
@@ -29,7 +30,10 @@ module PhotosCleaner
       Array(track["side_data_list"]).none? { |entry| HDR_METADATA.match?(entry["side_data_type"]) }
     end
 
-    def initialize(source)
+    def initialize(source, crf: DEFAULT_CRF)
+      raise Error, "Expected CRF 18 or 20" unless [DEFAULT_CRF, 20].include?(crf)
+
+      @crf = crf
       @source = Pathname(source).realpath
       @original = self.class.probe(@source)
       @track = self.class.video(@original)
@@ -47,14 +51,14 @@ module PhotosCleaner
         ffmpeg(
           "-noautorotate", "-i", @source,
           "-map", "0:v:0", "-map_metadata", "-1", "-an",
-          "-c:v", "libx265", "-preset", "medium", "-crf", "18",
+          "-c:v", "libx265", "-preset", "medium", "-crf", @crf.to_s,
           "-x265-params", X265_SETTINGS,
           "-fps_mode", "passthrough", "-enc_time_base", "demux",
           "-movie_timescale", movie.timescale, "-video_track_timescale", video_timescale,
           "-tag:v", "hvc1", video
         )
         movie.write_with_video(Movie.new(video), candidate)
-        report = verify(candidate)
+        report = verify(candidate).merge("crf" => @crf)
         File.utime(@source.atime, @source.mtime, candidate)
         File.link(candidate, output)
         report

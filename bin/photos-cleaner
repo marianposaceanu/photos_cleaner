@@ -11,12 +11,20 @@ usage = <<~TEXT
   Usage
     photos-cleaner list
     photos-cleaner sync
-    photos-cleaner encode INPUT.mov OUTPUT.mov
-    photos-cleaner prepare UUID
+    photos-cleaner encode INPUT.mov OUTPUT.mov [--crf 18|20]
+    photos-cleaner prepare UUID [--crf 18|20]
     photos-cleaner import UUID
     photos-cleaner verify UUID
     photos-cleaner trash UUID --move-original-to-recently-deleted
 TEXT
+
+def parse_crf(options)
+  case options
+  in [] then PhotosCleaner::Encoder::DEFAULT_CRF
+  in ["--crf", "18" | "20" => value] then Integer(value)
+  else raise PhotosCleaner::Error, "Expected --crf 18 or --crf 20"
+  end
+end
 
 begin
   library = PhotosCleaner::Library.new
@@ -35,15 +43,17 @@ begin
              exit
            in ["sync"]
              library.sync
-           in ["encode", input, output]
+           in ["encode", input, output, *options]
              destination = Pathname(output).expand_path
              parent = destination.dirname.realpath
              if parent.each_filename.any? { |part| part.downcase.end_with?(".photoslibrary") }
                raise PhotosCleaner::Error, "Choose an output outside the Photos library"
              end
 
-             PhotosCleaner::Encoder.new(input).encode(destination)
-           in ["prepare" | "import" | "verify" => action, id]
+             PhotosCleaner::Encoder.new(input, crf: parse_crf(options)).encode(destination)
+           in ["prepare", id, *options]
+             PhotosCleaner::Workflow.new(id.upcase, crf: parse_crf(options)).run("prepare")
+           in ["import" | "verify" => action, id]
              PhotosCleaner::Workflow.new(id.upcase).run(action)
            in ["trash", id, "--move-original-to-recently-deleted"]
              PhotosCleaner::Workflow.new(id.upcase).run("trash")
