@@ -42,6 +42,9 @@ class EncoderTest < Minitest::Test
         "-movflags", "use_metadata_tags", source
       )
       encoder = PhotosCleaner::Encoder.new(source)
+      unchanged = assert_raises(PhotosCleaner::Error) { encoder.verify(source) }
+      assert_includes unchanged.message, "Original #{File.size(source)} bytes, encoded copy #{File.size(source)} bytes."
+
       report = encoder.encode(output)
       assert_equal 45, report.fetch("frames")
       assert_operator report.fetch("vmaf"), :>=, 96

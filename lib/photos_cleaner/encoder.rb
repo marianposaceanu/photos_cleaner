@@ -63,7 +63,9 @@ module PhotosCleaner
 
     def verify(output)
       output = Pathname(output).realpath
-      raise Error, "No space saving" unless output.size < @source.size
+      if output.size >= @source.size
+        raise Error, "No space saving. Original #{@source.size} bytes, encoded copy #{output.size} bytes."
+      end
 
       info = self.class.probe(output)
       check_streams(info, output)
