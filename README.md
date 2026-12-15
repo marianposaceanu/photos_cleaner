@@ -61,32 +61,65 @@ bin/photos-cleaner encode input.mov review.mov
 This command has no Photos side effects. It refuses to overwrite an existing
 output. Compare the original and the review file at full resolution, focusing
 on motion, hair, foliage, low light and fine text. Listen for audio drift.
-The reported VMAF is a mean, so even a good result can hide a bad frame.
+
+## What does a VMAF score mean?
+
+**VMAF** stands for **Video Multi-Method Assessment Fusion**. Netflix
+developed it to estimate how people would rate a video's picture quality.
+It compares a processed video with the original, combining measurements
+of detail and motion in a model trained on viewer ratings.
+[Netflix's VMAF project](https://github.com/Netflix/vmaf) explains the method.
+
+```text
+original  -----+
+               +-- compare aligned frames --> one score per frame --> mean
+HEVC copy -----+                                                       |
+                                                                       v
+                                          below 96  -> reject the copy
+                                        96 to 100  -> eligible for review
+```
+
+Higher scores generally mean better perceived quality. **96 is our
+minimum mean score.** It does not mean that 96% of the original detail
+survived. A video can pass with short stretches of visible damage.
+In the 4K pilot, the mean was 98.61 but the lowest frame scored 93.60.
+
+We run FFmpeg's default VMAF model at the source resolution. Netflix
+trained [that model](https://github.com/Netflix/vmaf/blob/master/resource/doc/models_v0.md)
+for viewing on a 1080p TV. A high score is a useful screening signal
+for 4K footage, with visual review still important on a 4K display.
+VMAF measures the picture only. Separate checks cover audio, GPS, capture
+dates, frame timing and the item's position in Photos.
 
 ## Why these FFmpeg settings?
 
-| Setting | Reason |
-| --- | --- |
-| `libx265` and `hvc1` | Encode HEVC in a QuickTime video track. Existing HEVC input is re-encoded too. |
-| `-crf 18` | Let the bitrate vary with scene complexity. Lower CRF spends more bits on detail. |
-| `-preset medium` | A repeatable starting point for CPU encoding. The pilot did not compare presets. |
-| `-noautorotate` | Keep encoded dimensions and reuse the original display transform. |
-| `-fps_mode passthrough -enc_time_base demux` | Keep the source timing. Verify every presentation timestamp afterward. |
-| `-map 0:v:0 -an -map_metadata -1` | Produce a temporary video track. Ruby copies the original audio, metadata tracks and movie headers. |
+- **Codec** — `libx265` encodes HEVC. The `hvc1` tag identifies the
+  QuickTime video track. Existing HEVC input is re-encoded too.
+- **Quality** — `-crf 18` lets the bitrate vary with scene complexity.
+  A lower constant rate factor (CRF) spends more bits on detail.
+- **Speed** — `-preset medium` gives a repeatable starting point for CPU
+  encoding. The pilot did not compare presets.
+- **Orientation** — `-noautorotate` preserves the encoded dimensions so
+  the original display transform can be reused.
+- **Timing** — `-fps_mode passthrough -enc_time_base demux` keeps the
+  source timing. The verifier checks every presentation timestamp.
+- **Metadata** — `-map 0:v:0 -an -map_metadata -1` produces a temporary
+  video track. Ruby copies audio, timed metadata and movie headers from
+  the original into the final MOV.
 
-The initial pilot used CRF 18 as a conservative starting point. Four short
-clips went through the same quality checks. A larger library may behave differently.
+### Four sample clips
 
-| Source | File size reduction | Mean VMAF |
-| --- | ---: | ---: |
-| H.264, 1080p | 45.2% | 99.18 |
-| H.264, 1080p | 73.1% | 96.18 |
-| HEVC, 1080p | 64.1% | 96.68 |
-| HEVC, 4K | 50.4% | 98.61 |
+```text
+Source          Size reduction at CRF 18             Mean VMAF
 
-A separate lossless encode produced identical decoded frames but grew from
-17 MB to 171 MB. CRF 18 is lossy. The **96** threshold is a project review
-criterion. It cannot guarantee that the video will look identical.
+H.264 1080p     ##################             45.2%    99.18
+H.264 1080p     #############################  73.1%    96.18
+HEVC  1080p     ##########################     64.1%    96.68
+HEVC  4K        ####################           50.4%    98.61
+```
+
+CRF 18 is lossy. A separate lossless encode produced identical decoded
+frames but grew from 17 MB to 171 MB. Savings depend on the source.
 
 ### Checking the choice on one 4K clip
 
@@ -110,16 +143,6 @@ automated tests exercise real FFmpeg and simulate Photos mutations so
 they can run without changing a personal library.
 
 ### What the checks measure
-
-```text
- original frames -------------------------> reference ----+
-                                                          |
- HEVC copy -------------------------------> distorted ----+--> VMAF
-       |                                                       |
-       +-- timestamps, count, color, orientation               v
-       +-- audio and timed track hashes                mean over all frames
-       +-- embedded dates, GPS and tags
-```
 
 1. **Screen the source.** Accept a single H.264 or HEVC video stream in
    8-bit YUV 4:2:0 with explicit BT.709 color tags. Unknown color, HDR
