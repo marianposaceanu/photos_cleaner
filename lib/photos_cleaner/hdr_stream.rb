@@ -51,7 +51,7 @@ module PhotosCleaner
       args = [@ffmpeg, "-hide_banner", "-v", "error", "-xerror", "-nostdin", "-noautorotate"]
       args.push("-hwaccel", "videotoolbox") if decoder == :videotoolbox
       args + ["-i", file.to_s, "-map", "0:v:0", "-fps_mode", "passthrough",
-              "-pix_fmt", "yuv420p10le", "-f", "rawvideo", "pipe:1"]
+              "-enc_time_base", "demux", "-pix_fmt", "yuv420p10le", "-f", "rawvideo", "pipe:1"]
     end
 
     def scorer(report)
