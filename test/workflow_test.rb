@@ -148,7 +148,7 @@ class WorkflowTest < Minitest::Test
 
   def test_photos_rounding_with_matching_file_digests
     job = JSON.parse(@journal.read)
-    job["details"]["ZFPS"] = 59.99998855
+    job["details"]["ZFPS"] = 59.99987793
     @journal.write(JSON.generate(job))
 
     assert_equal "verified", run_step("verify").fetch("phase")

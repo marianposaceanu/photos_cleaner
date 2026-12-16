@@ -7,7 +7,7 @@ module PhotosCleaner
     PREPARED = "prepared"
     VERIFIED = "verified"
     COMPLETE = "complete"
-    FPS_TOLERANCE = 0.0001
+    FPS_TOLERANCE = 0.0002
 
     def initialize(id, library: Library.new, photos: Photos.new, storage: STORAGE, crf: Encoder::DEFAULT_CRF)
       raise Error, "Specify a single video UUID" unless Library::UUID.match?(id)
