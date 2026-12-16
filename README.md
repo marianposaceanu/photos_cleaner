@@ -215,6 +215,38 @@ The script alternates preset order, prints JSON and removes trial copies.
 bundle exec ruby script/preset_pilot.rb first.mov second.mov
 ```
 
+### M1 Fast queue results
+
+We switched the local queue to the M1 build and the fast preset at CRF 20
+partway through the run. These figures cover only the 89 full encodes
+that used both changes. They exclude probes and earlier medium encodes.
+
+```text
+89 full encodes
+ |
+ +--  9  no size reduction
+ +-- 21  timing checks failed (19 duration, 2 track timing)
+ +-- 46  mean VMAF below 96
+ +-- 13  passed file checks
+      |
+      +--  5  failed Photos metadata checks
+      +--  8  verified replacements
+```
+
+The 13 candidates ranged from 96.28 to 99.92 mean VMAF. Their combined
+size fell from 539.16 MB to 364.30 MB. That gave a potential saving of
+174.86 MB before import. Photos reported a different frame rate on four
+copies and different longitude and time zone on one. We kept those five
+originals and moved the failed imports to Recently Deleted.
+
+**Eight verified replacements saved 117.13 MB** in the active Library.
+We checked the full capture-date order after replacement. This figure
+measures the file size difference. iCloud storage accounting may differ.
+
+The queue used different source clips from the medium run. Use the paired
+benchmark above for comparisons between presets. The next batch tests
+clips previously rated low priority by the medium probe.
+
 ### Apple HEVC hardware experiment
 
 A two-second sample scored 99.00 at 70% of the original video bitrate.
