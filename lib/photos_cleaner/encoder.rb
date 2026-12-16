@@ -2,10 +2,10 @@
 
 module PhotosCleaner
   class Encoder
-    DEFAULT_CRF = 18
+    DEFAULT_CRF = 20
     MIN_VMAF = 96.0
     HDR_METADATA = /dovi|dolby|hdr|mastering|light\slevel/i
-    X265_SETTINGS = "log-level=error:pools=6:frame-threads=3"
+    X265_SETTINGS = "log-level=error:pools=6:frame-threads=2"
     VIDEO_PROPERTIES = %w[width height pix_fmt color_range color_space color_transfer
                           color_primaries avg_frame_rate r_frame_rate side_data_list].freeze
     TIMING = %w[codec_type time_base start_pts duration_ts nb_frames].freeze
@@ -31,7 +31,7 @@ module PhotosCleaner
     end
 
     def initialize(source, crf: DEFAULT_CRF)
-      raise Error, "Expected CRF 18 or 20" unless [DEFAULT_CRF, 20].include?(crf)
+      raise Error, "Expected CRF 18 or 20" unless [18, 20].include?(crf)
 
       @crf = crf
       @source = Pathname(source).realpath
@@ -59,14 +59,13 @@ module PhotosCleaner
         ffmpeg(
           "-noautorotate", "-i", @source,
           "-map", "0:v:0", "-map_metadata", "-1", "-an",
-          "-c:v", "libx265", "-preset", "medium", "-crf", @crf.to_s,
-          "-x265-params", X265_SETTINGS,
+          *video_options,
           "-fps_mode", "passthrough", "-enc_time_base", "demux",
           "-movie_timescale", movie.timescale, "-video_track_timescale", video_timescale,
           "-tag:v", "hvc1", video
         )
         movie.write_with_video(Movie.new(video), candidate)
-        report = verify(candidate).merge("crf" => @crf)
+        report = verify(candidate).merge(encoder_settings)
         File.utime(@source.atime, @source.mtime, candidate)
         File.link(candidate, output)
         report
@@ -100,6 +99,14 @@ module PhotosCleaner
     end
 
     private
+
+    def video_options
+      ["-c:v", "libx265", "-preset", "medium", "-crf", @crf.to_s, "-x265-params", X265_SETTINGS]
+    end
+
+    def encoder_settings
+      { "crf" => @crf }
+    end
 
     def ffmpeg(*args, **options)
       PhotosCleaner.run("ffmpeg", "-v", "error", "-nostdin", "-n", *args, **options)
@@ -148,7 +155,7 @@ module PhotosCleaner
     def vmaf(output, frames)
       Dir.mktmpdir("quality-") do |dir|
         filter = "[0:v:0]settb=AVTB,setpts=PTS-STARTPTS[x];[1:v:0]settb=AVTB,setpts=PTS-STARTPTS[y];" \
-                 "[x][y]libvmaf=n_threads=4:log_fmt=json:log_path=score.json"
+                 "[x][y]libvmaf=n_threads=6:log_fmt=json:log_path=score.json"
         ffmpeg("-noautorotate", "-i", output, "-noautorotate", "-i", @source,
                "-filter_complex", filter, "-an", "-f", "null", "-", chdir: dir)
         metrics = File.read(File.join(dir, "score.json"))

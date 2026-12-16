@@ -5,7 +5,7 @@ then verify its capture time, metadata and position in Apple Photos.
 Each operation is explicit. Running the command without arguments shows help.
 
 ```text
-                         +--> video -> x265 (CRF 18/20)-+
+                         +--> video -> x265 (CRF 20) ---+
                          |                              |
   original QuickTime ----+--> audio, timed metadata ----+--> review copy
                          |                              |         |
@@ -95,7 +95,7 @@ dates, frame timing and the item's position in Photos.
 
 - **Codec** — `libx265` encodes HEVC. The `hvc1` tag identifies the
   QuickTime video track. Existing HEVC input is re-encoded too.
-- **Quality** — `-crf 18` lets the bitrate vary with scene complexity.
+- **Quality** — `-crf 20` lets the bitrate vary with scene complexity.
   A lower constant rate factor (CRF) spends more bits on detail.
 - **Speed** — `-preset medium` gives a repeatable starting point for CPU
   encoding. The pilot did not compare presets.
@@ -134,7 +134,7 @@ CRF 20     ###########                      11.19 MB            97.56
 After the pilot we reran the Ruby encoder on the same SDR clip, varying
 only CRF. Moving from 16 to 18 saved another 6.43 MB at a cost of 0.62
 VMAF points. Moving from 18 to 20 saved another 4.47 MB at a cost of 1.05
-points. All three passed. We kept 18 because it halved the original size
+points. All three passed. We initially chose 18 because it halved the original size
 while retaining a higher score than 20. This comparison covers one scene.
 
 ### How often did compression help?
@@ -161,6 +161,46 @@ with the starting sequence. Only the two video IDs had changed. The
 automated tests exercise real FFmpeg and simulate Photos mutations so
 they can run without changing a personal library.
 
+### Why start at CRF 20?
+
+In a later run, seven clips failed the size check at CRF 18. Those first
+attempts took about 25 minutes. Only one of the seven CRF 20 retries
+passed every file check. Starting at 20 avoids a second encode for these
+clips. It can also reject a clip that would have passed at CRF 18.
+
+The CPU encoder uses six x265 pool workers and two frame threads.
+VMAF uses six threads. macOS schedules the work, so these settings
+don't impose a hard limit on CPU use.
+
+### Apple HEVC hardware experiment
+
+A two-second sample scored 99.00 at 70% of the original video bitrate.
+To check whether that result generalized, we ran five complete SDR clips
+through Apple's VideoToolbox HEVC encoder on an M1 Pro. Each clip was
+encoded twice from its original. These targets specify video bitrate.
+Actual file sizes vary.
+
+```text
+Five full clips       Mean VMAF range        Passed at 96
+     |
+     +-- 70% target     75.85 to 90.70           0 / 5
+     |
+     +-- 90% target     85.16 to 94.86           0 / 5
+```
+
+All ten copies fell below the quality threshold. This small sample
+supports keeping x265 for the Photos workflow. It tells us little about
+other devices, scenes or bitrate targets. HDR was outside the test.
+
+Run the experiment on local MOV files with an FFmpeg build that includes
+`hevc_videotoolbox`. The script disables software fallback, uses the same
+MOV writer and verification checks, and removes each temporary copy.
+It prints one JSON result per attempt and never imports into Photos.
+
+```sh
+bundle exec ruby script/apple_pilot.rb first.mov second.mov
+```
+
 ### What the checks measure
 
 1. **Screen the source.** Accept a single H.264 or HEVC video stream in
@@ -180,7 +220,12 @@ they can run without changing a personal library.
 5. **Compare the import.** Require the actual file inside Photos to match
    the verified output's SHA-256. Check the original filename, capture date,
    time zone, GPS, camera attributes, duration, frame rate, orientation and
-   regular album memberships.
+   regular album memberships. Photos can round duration to milliseconds
+   and report slightly different frame rates. We compare Photos durations
+   to three decimal places and require a frame rate difference below
+   0.0002 fps. The file checks still require exact frame timestamps and
+   track durations. A fixed GMT label is allowed for a previously unnamed
+   matching offset. Named time zones must match.
 
 See [x265 rate control](https://x265.readthedocs.io/en/stable/cli.html#quality-rate-control-and-rate-distortion-options),
 [x265 presets](https://x265.readthedocs.io/en/stable/presets.html) and the
@@ -246,14 +291,12 @@ actual output size and checks quality for smaller files.
 bin/photos-cleaner prepare "$clip"
 ```
 
-The default is CRF 18. If you see `No space saving`, check whether this
-video has already been processed. For a camera original you can retry
-at CRF 20. Both commands below use the original as input. Choose the one
-that matches your workflow.
+Both commands start at CRF 20. To favor detail, choose CRF 18 explicitly
+before preparing a file. Always start from the original.
 
 ```sh
-bin/photos-cleaner prepare "$clip" --crf 20
-bin/photos-cleaner encode input.mov review.mov --crf 20
+bin/photos-cleaner prepare "$clip" --crf 18
+bin/photos-cleaner encode input.mov review.mov --crf 18
 ```
 
 CRF 20 can lose more detail. The same size, metadata and mean VMAF checks

@@ -70,7 +70,7 @@ class EncoderTest < Minitest::Test
       assert_includes unchanged.message, "Original #{File.size(source)} bytes, encoded copy #{File.size(source)} bytes."
 
       report = encoder.encode(output)
-      assert_equal 18, report.fetch("crf")
+      assert_equal 20, report.fetch("crf")
       assert_equal 45, report.fetch("frames")
       assert_operator report.fetch("vmaf"), :>=, 96
       assert_operator File.size(output), :<, File.size(source)
@@ -81,10 +81,10 @@ class EncoderTest < Minitest::Test
       assert_raises(PhotosCleaner::Error) { encoder.encode(output) }
 
       alternate = File.join(dir, "alternate.mov")
-      retry_report = PhotosCleaner::Encoder.new(source, crf: 20).encode(alternate)
-      assert_equal 20, retry_report.fetch("crf")
-      assert_operator retry_report.fetch("vmaf"), :>=, 96
-      assert_operator File.size(alternate), :<, File.size(output)
+      alternate_report = PhotosCleaner::Encoder.new(source, crf: 18).encode(alternate)
+      assert_equal 18, alternate_report.fetch("crf")
+      assert_operator alternate_report.fetch("vmaf"), :>=, 96
+      assert_operator File.size(alternate), :>, File.size(output)
     end
   end
 end
