@@ -146,6 +146,23 @@ class WorkflowTest < Minitest::Test
     assert_empty @library.removed
   end
 
+  def test_photos_rounding_with_matching_file_digests
+    job = JSON.parse(@journal.read)
+    job["details"]["ZFPS"] = 59.99998855
+    @journal.write(JSON.generate(job))
+
+    assert_equal "verified", run_step("verify").fetch("phase")
+  end
+
+  def test_changed_frame_rate_blocks_removal
+    job = JSON.parse(@journal.read)
+    job["details"]["ZFPS"] = 59.94
+    @journal.write(JSON.generate(job))
+
+    assert_raises(PhotosCleaner::Error) { run_step("trash") }
+    assert_empty @library.removed
+  end
+
   def test_a_missing_album_stops_removal
     @library.memberships.fetch(COPY).clear
     assert_raises(PhotosCleaner::Error) { run_step("trash") }
