@@ -458,6 +458,18 @@ avoiding 8.16 GB of temporary video writes. The hardware pipeline took
 the comparison on longer clips before extrapolating. This experiment
 used VideoToolbox for decoding only and left x265 encoding unchanged.
 
+### Streaming in the local HDR queue
+
+The queue now uses `PhotosCleaner::HDRStream` to feed both videos to
+the HLG-enabled VMAF build through blocking pipes. It selects the
+standard or high-frame-rate model from the original video. A decoder
+or scorer failure or an incomplete frame count triggers one retry with
+software decoding. A valid score below 94 fails the review immediately.
+
+On the 164-frame test pair, both the hardware path and a forced software
+fallback reproduced the file-based mean of 95.349519. Encoding remains
+x265 fast at CRF 18. The public SDR CLI does not require the HDR build.
+
 ### Check People associations on two existing videos
 
 ```sh
