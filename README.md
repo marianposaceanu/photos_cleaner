@@ -421,6 +421,24 @@ scores come from different models. The local encoder and modified scoring build 
 See [Apple's HDR metadata guidance](https://developer.apple.com/documentation/technotes/tn3145-hdr-video-metadata)
 for the role of the ambient viewing environment.
 
+### Check People associations on two existing videos
+
+```sh
+bundle exec ruby script/check_people.rb "$original_uuid" "$copy_uuid"
+```
+
+This read-only check compares the People identifiers and whether each
+person has a name. It includes unnamed people and prints only a count
+on success. It stops for missing analysis, unassigned faces, key faces,
+manual or hidden faces, and merged people. Repeated detections of the
+same identity count once. This checks associations, not face locations
+or recognition accuracy.
+
+In the import trial, iCloud finished syncing while the copy still had
+no face analysis. Keep the original until the copy passes this check
+and the media, metadata, album and Library position checks. The standard
+CLI continues to skip videos containing people.
+
 ## Work with one Photos video
 
 ```sh
