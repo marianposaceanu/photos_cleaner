@@ -488,6 +488,32 @@ no face analysis. Keep the original until the copy passes this check
 and the media, metadata, album and Library position checks. The standard
 CLI continues to skip videos containing people.
 
+### Results for HDR videos containing people
+
+A separate local run allowed Photos to recognize people asynchronously.
+This can lose People associations. The four videos used as key faces
+stayed untouched. The other 84 videos had these outcomes.
+
+```text
+84 videos considered
+ |
+ +-- 38 kept       Mean HDR VMAF below 94
+ +-- 23 kept       No space saving
+ +--  3 kept       Timing differences during remuxing
+ +-- 20 replaced   2,093.83 MB -> 1,409.15 MB
+```
+
+The 20 replacements saved 684.69 MB (32.70% of the replaced files).
+This run spanned the switch to streaming. These are active Library
+file sizes. The total excludes temporary review files and does not
+measure iCloud storage.
+
+The order check uses completed journal entries so it can still compare
+the active timeline after Recently Deleted is emptied. Reload the
+completed journal before removing a temporary review file. Confirm
+that its digest matches the imported copy and that they are distinct
+files.
+
 ## Work with one Photos video
 
 ```sh
