@@ -354,6 +354,40 @@ resizing, tone mapping or frame-rate conversion.
 - Another CRF 18 clip scored 80.71 and was rejected. Every candidate
   needs its own size and quality checks.
 
+### Dolby Vision results across the pilot and follow-up
+
+```text
+44 eligible 4K Dolby Vision 8.4 originals
+ |
+ +-- 18 kept     Output would have grown
+ +-- 15 kept     Mean HDR VMAF below 94
+ +-- 11 replaced after import checks
+      |
+      +--  5 scored at least 96       126.85 MB saved
+      +--  6 scored 94 to below 96    290.74 MB saved
+```
+
+The 11 replacements went from 1,036.40 MB to 618.81 MB, a reduction
+of 40.29% by file size. The nine follow-up replacements contributed
+355.99 MB of the 417.59 MB total. These figures measure the active
+Library. They do not measure billed iCloud storage. For the 59.94 fps
+clip we used the high-frame-rate model
+`hdr_vmaf_v1.1.8_hfr_1d5h_2160`.
+
+### Why check frame rate with Apple tools too?
+
+FFprobe reported identical frame timestamps for a 2,511-frame clip,
+but AVFoundation reported 23.961 fps for the copy and 23.999 fps for
+the original. Photos also detected the difference. We discarded that
+import and kept the original during testing.
+
+In the local trial, we expressed decoder delay using signed composition
+offsets and a QuickTime `cslg` box, retaining the camera's edit list.
+AVFoundation then matched the original. We verified identical compressed
+video payloads and decoded pixel hashes before and after the timing fix,
+then repeated the Apple playback, Dolby Vision and Photos checks.
+We also verified the full Library order after each replacement.
+
 ### How to check two MOV files
 
 ```sh
