@@ -342,14 +342,17 @@ resizing, tone mapping or frame-rate conversion.
 ### What passed
 
 - On the first 47-frame clip the restored files scored 90.11 at CRF 20
-  and 92.02 at CRF 18. CRF 16 grew larger than the original. We kept it.
+  and 92.02 at CRF 18. CRF 16 grew larger. We kept the original.
 - A different 103-frame 4K/24 clip at CRF 18 went from 20.58 to 8.56 MB
   (58.39% smaller). Its mean HDR VMAF was 97.14, with a minimum of 94.53.
   The imported file passed both checks below. Audio, timed metadata,
   capture time, albums and full Library position were verified before
   moving the original to Recently Deleted.
-- Another CRF 18 clip scored 80.71. The successful result applies to
-  one clip. Every candidate needs its own size and quality checks.
+- A 484-frame batch clip at CRF 18 went from 90.63 to 41.04 MB. Its
+  mean was 97.35 and the lowest frame scored 89.85. It passed the same
+  import checks. Together the first two replacements saved 61.60 MB.
+- Another CRF 18 clip scored 80.71 and was rejected. Every candidate
+  needs its own size and quality checks.
 
 ### How to check two MOV files
 
