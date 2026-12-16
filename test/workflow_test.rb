@@ -163,6 +163,19 @@ class WorkflowTest < Minitest::Test
     assert_empty @library.removed
   end
 
+  def test_millisecond_precision_in_photos
+    job = JSON.parse(@journal.read)
+    job["source"]["duration"] = 22.202
+    @journal.write(JSON.generate(job))
+    @library.asset(SOURCE)["duration"] = 22.202
+    @library.asset(COPY)["duration"] = 13_321 / 600.0
+    assert_equal "verified", run_step("verify").fetch("phase")
+
+    @library.asset(COPY)["duration"] = 22.203
+    assert_raises(PhotosCleaner::Error) { run_step("trash") }
+    assert_empty @library.removed
+  end
+
   def test_a_missing_album_stops_removal
     @library.memberships.fetch(COPY).clear
     assert_raises(PhotosCleaner::Error) { run_step("trash") }

@@ -150,6 +150,12 @@ module PhotosCleaner
     def check_metadata!(copy)
       expected = @job.fetch("source").except(*INTERNAL)
       actual = copy.except(*INTERNAL)
+      # Some Photos imports store the original duration rounded to milliseconds.
+      # The encoder independently requires exact track durations and frame timestamps.
+      if expected["duration"].is_a?(Numeric) && actual["duration"].is_a?(Numeric)
+        expected["duration"] = expected["duration"].round(3)
+        actual["duration"] = actual["duration"].round(3)
+      end
       fields = expected.keys | actual.keys
       changed = fields.reject { |key| expected.slice(key) == actual.slice(key) }
       raise Error, "Photos metadata changed (#{changed.join(', ')})" if changed.any?
