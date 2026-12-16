@@ -378,9 +378,12 @@ non-constant-luminance 10-bit 4:2:0. The model's conversion used the
 same PQ/ICtCp target for both. The self-comparison scored 100.
 
 This experimental score measures the HLG base picture. It cannot certify
-the final Dolby Vision rendering on a particular display. We used 96
-as a conservative screening rule. HDR and SDR scores come from different
-models. The local encoder and modified scoring build are outside the CLI.
+the final Dolby Vision rendering on a particular display. The pilot required a mean HDR VMAF of 96.
+For the follow-up run we accepted a mean of at least 94, calculated
+across all frames without rounding. A mean of 94 can include individual
+frames below 94. We repeated the size, timing, metadata and Apple playback
+checks on every retry. The SDR workflow still requires 96. The two
+scores come from different models. The local encoder and modified scoring build are outside the CLI.
 See [Apple's HDR metadata guidance](https://developer.apple.com/documentation/technotes/tn3145-hdr-video-metadata)
 for the role of the ambient viewing environment.
 

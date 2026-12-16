@@ -2,6 +2,7 @@
 
 module PhotosCleaner
   class Workflow
+    MIN_VMAF = Encoder::MIN_VMAF
     STORAGE = Pathname(Dir.home).join("Library/Application Support/photos_cleaner")
     INTERNAL = %w[pk id disk directory bytes].freeze
     PREPARED = "prepared"
@@ -191,7 +192,7 @@ module PhotosCleaner
       check_file(copy, "output_sha256")
       report = @job.fetch("report")
       raise Error, "No space saving" if copy.fetch("bytes") >= @job.fetch("source").fetch("bytes")
-      raise Error, "Quality check failed" if report.fetch("vmaf") < Encoder::MIN_VMAF
+      raise Error, "Quality check failed" if report.fetch("vmaf") < self.class::MIN_VMAF
 
       expected_slot!(replacement, excluding: removed ? nil : @id)
       save(removed ? COMPLETE : VERIFIED)

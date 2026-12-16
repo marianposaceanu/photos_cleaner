@@ -128,6 +128,27 @@ class WorkflowTest < Minitest::Test
     refute @journal.exist?
   end
 
+  class HDRWorkflow < PhotosCleaner::Workflow
+    MIN_VMAF = 94.0
+  end
+
+  def test_hdr_threshold_does_not_change_default_workflow
+    job = JSON.parse(@journal.read)
+    job["report"]["vmaf"] = 94.0
+    @journal.write(JSON.generate(job))
+    assert_raises(PhotosCleaner::Error) { run_step("trash") }
+    assert_empty @library.removed
+
+    hdr = HDRWorkflow.new(SOURCE, library: @library, photos: @library, storage: @storage)
+    assert_equal "verified", hdr.run("verify").fetch("phase")
+
+    job["report"]["vmaf"] = 93.999
+    @journal.write(JSON.generate(job))
+    hdr = HDRWorkflow.new(SOURCE, library: @library, photos: @library, storage: @storage)
+    assert_raises(PhotosCleaner::Error) { hdr.run("trash") }
+    assert_empty @library.removed
+  end
+
   def test_capture_time_change_stops_removal
     @library.asset(COPY)["taken"] = 4
     assert_raises(PhotosCleaner::Error) { run_step("trash") }

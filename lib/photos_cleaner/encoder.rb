@@ -86,7 +86,7 @@ module PhotosCleaner
 
       ffmpeg("-xerror", "-noautorotate", "-i", output, "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-")
       score = vmaf(output, source_pts.size)
-      raise Error, "VMAF #{score} below #{MIN_VMAF}" unless score.between?(MIN_VMAF, 100.0)
+      raise Error, "VMAF #{score} below #{self.class::MIN_VMAF}" unless score.between?(self.class::MIN_VMAF, 100.0)
 
       {
         "original_bytes" => @source.size,
