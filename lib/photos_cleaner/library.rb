@@ -125,6 +125,27 @@ module PhotosCleaner
   end
 
   class Timeline
+    # Recently Deleted may have been emptied since an earlier replacement.
+    # Completed journals identify the active copy without loading trashed assets.
+    def self.check_order!(baseline, rows, jobs, pending_copy: nil)
+      changes = {}
+      jobs.each do |job|
+        next unless job.fetch("phase") == "complete"
+
+        changes[job.fetch("source").fetch("id")] = job.fetch("replacement")
+      end
+      expected = baseline.map { |id| changes.fetch(id, id) }
+      actual = rows.map { |row| row.fetch("id") }
+      if pending_copy
+        raise Error, "Missing or duplicate pending copy" if actual.count(pending_copy) != 1
+
+        actual.delete(pending_copy)
+      end
+      raise Error, "Library order changed" if actual != expected
+
+      true
+    end
+
     # Compare against a timeline with the old ID removed before any trash action.
     def self.slot(rows, id, excluding: nil)
       rows = rows.reject { |row| row.fetch("id") == excluding } if excluding
