@@ -421,6 +421,19 @@ scores come from different models. The local encoder and modified scoring build 
 See [Apple's HDR metadata guidance](https://developer.apple.com/documentation/technotes/tn3145-hdr-video-metadata)
 for the role of the ambient viewing environment.
 
+### Reduced HDR review for the follow-up queue
+
+The local queue uses `PhotosCleaner::HDRReview` with the full-clip HDR
+scorer described above. It requires a smaller file, mean HDR VMAF of at
+least 94, 10-bit HLG BT.2020 video and matching QuickTime camera and GPS
+tags. Scoring still decodes both videos. The import workflow uses file
+digests to identify the scored copy before moving the original.
+
+The encoder still copies the audio and carries Dolby Vision metadata
+forward. This review skips independent audio, timestamp, Dolby Vision
+and Apple playback comparisons. A passing HLG score cannot confirm
+those properties. The standard SDR workflow is unchanged.
+
 ### Check People associations on two existing videos
 
 ```sh
