@@ -434,6 +434,30 @@ forward. This review skips independent audio, timestamp, Dolby Vision
 and Apple playback comparisons. A passing HLG score cannot confirm
 those properties. The standard SDR workflow is unchanged.
 
+### Benchmarking HDR decoding on Apple silicon
+
+We timed the same pair of 164-frame 4K videos while the queue was active.
+The original and compressed videos each decoded to 4,080,844,800 bytes of
+planar 10-bit YUV. FFmpeg with `-hwaccel videotoolbox` produced byte-for-byte
+identical pixels to software decoding for both files. In a separate
+decode-only run, writing both files took 3.77 s with hardware and 5.67 s
+with software.
+
+```text
+Full HDR review of the test pair, excluding encoding and Photos import
+
+Software decode  -> two raw files -> HDR VMAF    21.13 s
+VideoToolbox     -> two pipes     -> HDR VMAF    17.43 s
+Software decode  -> two pipes     -> HDR VMAF    23.84 s
+```
+
+All 164 per-frame scores matched across the three paths, with a mean
+of 95.349519. Blocking pipes let the scorer read both decoders directly,
+avoiding 8.16 GB of temporary video writes. The hardware pipeline took
+17.5% less time in this run. Queue load varied during testing, so repeat
+the comparison on longer clips before extrapolating. This experiment
+used VideoToolbox for decoding only and left x265 encoding unchanged.
+
 ### Check People associations on two existing videos
 
 ```sh
