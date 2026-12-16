@@ -176,6 +176,20 @@ class WorkflowTest < Minitest::Test
     assert_empty @library.removed
   end
 
+  def test_photos_can_label_an_unlabelled_offset
+    original = { "zone" => nil, "utc_offset" => 7200 }
+    job = JSON.parse(@journal.read)
+    job["source"].merge!(original)
+    @journal.write(JSON.generate(job))
+    @library.asset(SOURCE).merge!(original)
+    @library.asset(COPY).merge!(original.merge("zone" => "GMT+0200"))
+    assert_equal "verified", run_step("verify").fetch("phase")
+
+    @library.asset(COPY)["zone"] = "GMT+0300"
+    assert_raises(PhotosCleaner::Error) { run_step("trash") }
+    assert_empty @library.removed
+  end
+
   def test_a_missing_album_stops_removal
     @library.memberships.fetch(COPY).clear
     assert_raises(PhotosCleaner::Error) { run_step("trash") }

@@ -156,6 +156,11 @@ module PhotosCleaner
         expected["duration"] = expected["duration"].round(3)
         actual["duration"] = actual["duration"].round(3)
       end
+      if expected.key?("zone") && expected["zone"].nil? && expected["utc_offset"].is_a?(Integer)
+        offset = expected["utc_offset"]
+        fixed_zone = format("GMT%s%02d%02d", offset.negative? ? "-" : "+", offset.abs / 3600, offset.abs / 60 % 60)
+        actual["zone"] = nil if actual["zone"] == fixed_zone
+      end
       fields = expected.keys | actual.keys
       changed = fields.reject { |key| expected.slice(key) == actual.slice(key) }
       raise Error, "Photos metadata changed (#{changed.join(', ')})" if changed.any?
