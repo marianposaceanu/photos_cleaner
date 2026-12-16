@@ -172,6 +172,49 @@ The CPU encoder uses six x265 pool workers and two frame threads.
 VMAF uses six threads. macOS schedules the work, so these settings
 don't impose a hard limit on CPU use.
 
+### M1 Pro CPU benchmark
+
+We compared Homebrew x265 4.4 with a separate 8-bit build from the same
+release, compiled with Apple Clang and `-mcpu=apple-m1`. We kept FFmpeg,
+CRF 20, resolution and worker settings fixed. The Homebrew build also
+includes 10-bit and 12-bit support, so the results measure the builds
+as a whole. We cannot isolate the effect of the compiler flag.
+
+```text
+Four 4K samples, 60 frames each       Encode time     Mean VMAF
+Homebrew medium   #################    33.49 s          96.88
+M1 medium         #############        26.99 s          96.88
+Homebrew fast     #############        25.65 s          95.31
+M1 fast           ##########           19.76 s          95.31
+```
+
+Each sample ran once per configuration in rotating order. The M1 build
+matched every same-preset VMAF score to six decimals. Switching to fast
+cost 0.70 to 3.44 points per sample. These short timings exclude decoding
+the original into raw frames and calculating VMAF.
+
+We then tested three complete clips on the M1 build. The following times
+include encoding, remuxing and verification.
+
+```text
+                 Medium                  Fast             Decision
+A          50.42 s    99.61        42.07 s    98.49       both pass
+B          52.28 s    99.88        45.75 s    99.60       both pass
+C          61.33 s    95.38        47.41 s    94.68       both fail
+```
+
+Fast reduced total elapsed time by 17.6% and lost 0.70 VMAF points on
+average. The two passing files together were about 1.3% smaller on fast.
+A clip near 96 could still cross the cutoff. Keep the full quality check.
+The local queue switched to fast. The portable CLI defaults to medium.
+
+To compare the presets on your own build, pass local SDR MOV files.
+The script alternates preset order, prints JSON and removes trial copies.
+
+```sh
+bundle exec ruby script/preset_pilot.rb first.mov second.mov
+```
+
 ### Apple HEVC hardware experiment
 
 A two-second sample scored 99.00 at 70% of the original video bitrate.
