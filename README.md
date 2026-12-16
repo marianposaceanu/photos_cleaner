@@ -307,6 +307,80 @@ See [x265 rate control](https://x265.readthedocs.io/en/stable/cli.html#quality-r
 [FFmpeg libvmaf filter](https://ffmpeg.org/ffmpeg-filters.html#libvmaf).
 The diagrams follow examples in [ASCII Diagrams](https://asciidiagrams.github.io/).
 
+## Dolby Vision 8.4 investigation
+
+The normal CLI still accepts SDR only. This experiment used separate
+local tools for iPhone Dolby Vision Profile 8.4. The repository includes
+two read-only checks so others can evaluate their own exports.
+
+```text
+Original MOV                            Candidate MOV
+     |                                        |
+     +--- 10-bit HLG, BT.2020, HEVC ----------+
+     +--- Dolby Vision config + ambient ------+
+     +--- RPU bytes at every frame time ------+
+     +--- Apple decoder attachments ----------+
+     |                                        |
+     +--- compare HLG pictures separately ----+
+```
+
+A Dolby Vision RPU (Reference Processing Unit) carries instructions
+for rendering the picture. An HDR badge alone cannot establish that the
+instructions survived. On our 47-frame test, FFmpeg 9.1 with x265 4.4
+and `-dolbyvision 1` produced playable HLG but omitted the MOV `dvvC`
+record and changed the RPU payloads. We rejected that output.
+
+For a separate trial we used 10-bit x265 fast with 50,000 kbit/s VBV
+maximum rate and a 50,000 kbit buffer. The earlier M1 build was 8-bit.
+The experimental remux kept the new HEVC decoder configuration, restored
+the original Dolby Vision, color and ambient records, and replaced each
+RPU with the source bytes matched by presentation timestamp. It rebuilt
+sample sizes and chunk offsets. Reusing scene metadata assumes the same
+content, framing, color space and timing. This trial involved no edits,
+resizing, tone mapping or frame-rate conversion.
+
+### What passed
+
+- On the first 47-frame clip the restored files scored 90.11 at CRF 20
+  and 92.02 at CRF 18. CRF 16 grew larger than the original. We kept it.
+- A different 103-frame 4K/24 clip at CRF 18 went from 20.58 to 8.56 MB
+  (58.39% smaller). Its mean HDR VMAF was 97.14, with a minimum of 94.53.
+  The imported file passed both checks below. Audio, timed metadata,
+  capture time, albums and full Library position were verified before
+  moving the original to Recently Deleted.
+- Another CRF 18 clip scored 80.71. The successful result applies to
+  one clip. Every candidate needs its own size and quality checks.
+
+### How to check two MOV files
+
+```sh
+bundle exec ruby script/check_dolby_vision.rb original.mov candidate.mov
+swift script/check_apple_hdr.swift original.mov candidate.mov
+```
+
+The Ruby check expects a single 10-bit HLG video track, four-byte NAL
+lengths, and one type-62 RPU per sample. It compares the profile, ambient
+metadata, timing and SHA-256 of each RPU by timestamp. The macOS check
+decodes both files, requires the ambient and Dolby Vision attachments
+on every frame and compares the frame count and ordered metadata digest.
+Neither check measures image quality or edits Photos.
+
+### Quality measurement and limitations
+
+We used [Netflix's HDR VMAF model](https://github.com/Netflix/vmaf/blob/3e3ccd9c690d70903e6427601882bce78efd785d/resource/doc/models_v1.md)
+`hdr_vmaf_v1.1.8_1d5h_2160` for standard frame rates. A local build of
+libvmaf at that revision added an HLG input option mapped to zimg 3.0.6
+`ZIMG_TRANSFER_ARIB_B67`. Both inputs were limited-range BT.2020
+non-constant-luminance 10-bit 4:2:0. The model's conversion used the
+same PQ/ICtCp target for both. The self-comparison scored 100.
+
+This experimental score measures the HLG base picture. It cannot certify
+the final Dolby Vision rendering on a particular display. We used 96
+as a conservative screening rule. HDR and SDR scores come from different
+models. The local encoder and modified scoring build are outside the CLI.
+See [Apple's HDR metadata guidance](https://developer.apple.com/documentation/technotes/tn3145-hdr-video-metadata)
+for the role of the ambient viewing environment.
+
 ## Work with one Photos video
 
 ```sh
