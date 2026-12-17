@@ -85,14 +85,16 @@ module PhotosCleaner
       raise Error, "Frame timestamps changed" if source_pts != timestamps(output)
 
       ffmpeg("-xerror", "-noautorotate", "-i", output, "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-")
-      score = vmaf(output, source_pts.size)
+      quality = SdrQuality.new(source_pts.size, sample: ENV["PHOTOS_CLEANER_SAMPLE_SDR"] == "1")
+      result = quality.measure { |interval| vmaf(output, interval) }
+      score = result.fetch("vmaf")
       raise Error, "VMAF #{score} below #{self.class::MIN_VMAF}" unless score.between?(self.class::MIN_VMAF, 100.0)
 
       {
         "original_bytes" => @source.size,
         "output_bytes" => output.size,
         "frames" => source_pts.size,
-        "vmaf" => score,
+        **result,
         "source_sha256" => PhotosCleaner.sha(@source),
         "output_sha256" => PhotosCleaner.sha(output)
       }
@@ -152,17 +154,13 @@ module PhotosCleaner
       end
     end
 
-    def vmaf(output, frames)
+    def vmaf(output, interval)
       Dir.mktmpdir("quality-") do |dir|
         filter = "[0:v:0]settb=AVTB,setpts=PTS-STARTPTS[x];[1:v:0]settb=AVTB,setpts=PTS-STARTPTS[y];" \
-                 "[x][y]libvmaf=n_threads=6:log_fmt=json:log_path=score.json"
+                 "[x][y]libvmaf=n_threads=6:n_subsample=#{interval}:log_fmt=json:log_path=score.json"
         ffmpeg("-noautorotate", "-i", output, "-noautorotate", "-i", @source,
                "-filter_complex", filter, "-an", "-f", "null", "-", chdir: dir)
-        metrics = File.read(File.join(dir, "score.json"))
-        report = JSON.parse(metrics)
-        raise Error, "Incomplete VMAF comparison" unless report.fetch("frames").size == frames
-
-        report.fetch("pooled_metrics").fetch("vmaf").fetch("mean")
+        JSON.parse(File.read(File.join(dir, "score.json")))
       end
     end
   end

@@ -23,6 +23,7 @@ module PhotosCleaner
 end
 
 require_relative "photos_cleaner/movie"
+require_relative "photos_cleaner/sdr_quality"
 require_relative "photos_cleaner/encoder"
 require_relative "photos_cleaner/size_probe"
 require_relative "photos_cleaner/library"

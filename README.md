@@ -10,8 +10,8 @@ Each operation is explicit. Running the command without arguments shows help.
   original QuickTime ----+--> audio, timed metadata ----+--> review copy
                          |                              |         |
                          +--> dates, GPS, rotation -----+         v
-                                                        verify every frame
-                                                        and copied track
+                                                        check timing, tracks
+                                                        and visual quality
                                                                   |
                                                   smaller + VMAF >= 96?
                                                      /            |
@@ -83,6 +83,32 @@ Higher scores generally mean better perceived quality. **96 is our
 minimum mean score.** It does not mean that 96% of the original detail
 survived. A video can pass with short stretches of visible damage.
 In the 4K pilot, the mean was 98.61 but the lowest frame scored 93.60.
+
+### Optional SDR sampling
+
+By default, the encoder scores every frame. For a faster first pass, set
+`PHOTOS_CLEANER_SAMPLE_SDR=1` when encoding or preparing a clip.
+
+```sh
+PHOTOS_CLEANER_SAMPLE_SDR=1 bin/photos-cleaner encode input.mov review.mov
+```
+
+```text
+score frames 0, 5, 10, ...
+         |
+         +-- below 95 --------> reject
+         +-- 95 through 97 ---> score all frames ---> require mean >= 96
+         +-- above 97 --------> eligible for review
+```
+
+Clips shorter than five frames always get a full comparison. The report
+records the decisive mean in `vmaf`, the interval in `vmaf_interval`, and
+the number of scored frames in `vmaf_frames`. When the full pass decides,
+`sampled_vmaf` also records the initial estimate.
+
+Sampling can miss brief defects. Review motion and fine detail before
+permanently deleting the original. Decoding, frame timing, audio and
+metadata checks still run in full. A borderline clip takes two passes.
 
 We run FFmpeg's default VMAF model at the source resolution. Netflix
 trained [that model](https://github.com/Netflix/vmaf/blob/master/resource/doc/models_v0.md)
