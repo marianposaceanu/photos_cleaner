@@ -214,7 +214,18 @@ module PhotosCleaner
         edit
       end
       raise Error, "Trimmed video" unless old.uint(12).zero?
-      raise Error, "Changed duration" if old.uint(8) != fresh.uint(8)
+      if old.uint(8) != fresh.uint(8)
+        # Some cameras end playback one tick before the video media ends.
+        # Keep that endpoint while taking the new HEVC decoder delay.
+        media = original.child("mdia", "mdhd")
+        same_clock = timescale == 600 && media.uint(12) == timescale
+        full_length = fresh.uint(8) == media.uint(16)
+        raise Error, "Changed duration" unless same_clock && full_length && old.uint(8) + 1 == fresh.uint(8)
+
+        data = old.data.dup
+        data[12, 4] = fresh.data.byteslice(12, 4)
+        fresh = Box.new("elst", data)
+      end
 
       original.replace("edts", "elst", with: fresh)
     end
