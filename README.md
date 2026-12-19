@@ -30,7 +30,18 @@ The original stays in Photos during review and import. A failed check blocks
 the removal command. The tool never empties Recently Deleted. If iCloud
 Photos is enabled, changes in Photos can reach your other devices.
 
-## Setup
+## Install with Homebrew
+
+The formula installs the command with Ruby, SQLite support and FFmpeg.
+
+```sh
+brew install marianposaceanu/tap/photos-cleaner
+photos-cleaner --help
+```
+
+Use `photos-cleaner` in place of `bin/photos-cleaner` in the examples below. The same Photos permissions and review steps apply.
+
+## Set up from source
 
 Use macOS, Ruby 3.2 or newer, Bundler, and an FFmpeg build with `ffprobe`,
 `libx265` and `libvmaf`. Run these commands from the repository root.
